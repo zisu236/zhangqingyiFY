@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>株洲妇幼·中药房排班系统 | PocketBase 后端版</title>
+    <!-- PocketBase SDK -->
+    <script src="https://unpkg.com/pocketbase@0.21.1/dist/pocketbase.umd.js"></script>
+    <style>
+        * { box-sizing: border-box; font-family: system-ui, 'Segoe UI', 'Roboto', sans-serif; }
+        body { background: #eef2f7; margin: 0; padding: 24px 28px; }
+        .container { max-width: 1400px; margin: 0 auto; }
+        .header { background: white; border-radius: 28px; padding: 20px 28px; margin-bottom: 28px; box-shadow: 0 6px 14px rgba(0,0,0,0.03); border: 1px solid rgba(166, 194, 220, 0.4); }
+        h1 { font-size: 1.8rem; margin: 0 0 6px 0; color: #1a4d8c; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .sub { color: #4a627a; border-left: 3px solid #7cafd6; padding-left: 14px; margin: 10px 0 0 0; font-size: 0.9rem; }
+        .staff-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; background: #f8fafd; padding: 12px 18px; border-radius: 40px; align-items: center; }
+        .staff-badge { display: flex; align-items: center; gap: 8px; background: white; padding: 5px 16px; border-radius: 40px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .staff-name input { border: 1px solid #cbdde9; border-radius: 20px; padding: 5px 10px; width: 100px; font-weight: 500; background: #fff; }
+        .main-layout { display: flex; flex-wrap: wrap; gap: 28px; }
+        .schedule-panel { flex: 3; min-width: 0; background: white; border-radius: 28px; box-shadow: 0 8px 20px rgba(0,0,0,0.05); padding: 20px 20px 28px; border: 1px solid #e2edf7; overflow-x: hidden; }
+        .right-panel { flex: 1.2; min-width: 300px; display: flex; flex-direction: column; gap: 24px; }
+        .card { background: white; border-radius: 24px; padding: 18px 20px; box-shadow: 0 5px 12px rgba(0,0,0,0.03); border: 1px solid #e0edf5; }
+        .week-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+        .week-date { font-weight: 700; background: #eef3fc; padding: 8px 20px; border-radius: 32px; color: #1f6392; }
+        button { background: #f0f4f9; border: none; padding: 8px 18px; border-radius: 32px; font-weight: 500; cursor: pointer; transition: 0.2s; color: #2c6280; border: 1px solid #cde0ed; }
+        button.primary { background: #1a6fb0; color: white; border: none; }
+        button.primary:hover { background: #0f598f; }
+        button.danger { background: #fff1f0; color: #bc5a4c; border-color: #ffcdc7; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.75rem; table-layout: fixed; }
+        th, td { border-bottom: 1px solid #e9eff4; padding: 8px 4px; vertical-align: middle; text-align: center; word-break: break-word; }
+        th { background: #f7fafd; font-weight: 600; color: #2c5a7a; }
+        .date-cell { font-weight: 500; background: #f9fbfe; width: 95px; }
+        .holiday-select, .shift-select { padding: 4px 6px; border-radius: 20px; border: 1px solid #cbdbe0; background: white; font-size: 0.7rem; width: 100%; }
+        .holiday-select { max-width: 105px; }
+        .shift-select { max-width: 80px; }
+        .warning-note { font-size: 0.7rem; color: #a56e3a; background: #fff2e0; border-radius: 16px; padding: 8px 12px; margin-top: 20px; }
+        .history-list { max-height: 260px; overflow-y: auto; }
+        .history-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px dashed #e2eaf0; }
+        .btn-small { padding: 4px 12px; font-size: 0.7rem; }
+        .manual-adjust { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+        .manual-adjust input { width: 70px; border-radius: 20px; border: 1px solid #cbd5e1; padding: 4px 8px; }
+        .export-buttons { display: flex; gap: 12px; justify-content: flex-end; margin-bottom: 16px; flex-wrap: wrap; }
+        .data-buttons { display: flex; gap: 12px; margin-top: 8px; justify-content: space-between; }
+        .status-bar { background: #e6f4ea; border-radius: 20px; padding: 6px 12px; font-size: 0.7rem; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+        footer { margin-top: 30px; text-align: center; font-size: 0.7rem; color: #6a8aaa; }
+        hr { margin: 14px 0; }
+        @media (max-width: 1000px) { body { padding: 16px; } .schedule-panel { min-width: 0; } table { font-size: 0.7rem; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>🌿 株洲妇幼保健院 · 中药房排班系统 <span style="font-size:0.8rem;">(PocketBase 后端版)</span></h1>
+        <div class="sub">📅 半天班支持 | 节假日自动识别 | 周出勤＞5天部分存假 | 节假其他天上班额外存假 | 数据存储于 PocketBase，多端共享</div>
+        <div class="staff-row" id="staffNameEditArea"></div>
+    </div>
+
+    <div class="main-layout">
+        <div class="schedule-panel">
+            <div class="status-bar" id="statusBar">
+                <span>🔄 正在连接数据库...</span>
+                <span id="syncStatus"></span>
+            </div>
+            <div class="export-buttons">
+                <button id="exportCSVBtn" class="primary">📎 导出当前周CSV</button>
+                <button id="printViewBtn">🖨️ 打印视图</button>
+            </div>
+            <div class="week-nav">
+                <button id="prevWeekBtn">◀ 上一周</button>
+                <div class="week-date" id="weekRangeLabel">—— 周 ——</div>
+                <button id="nextWeekBtn">下一周 ▶</button>
+                <button id="saveWeekBtn" class="primary">💾 保存本周排班</button>
+                <button id="syncAllBtn" class="primary" style="background:#2c8f5e;">🔄 同步全部数据</button>
+            </div>
+            <table id="scheduleTable">
+                <thead id="tableHeader"><tr><th>日期/星期</th><th>节假类型</th></tr></thead>
+                <tbody id="scheduleTbody"></tbody>
+            </table>
+            <div class="warning-note">
+                💡 操作提示：数据自动从服务器加载，修改后点击“保存本周排班”或“同步全部数据”即可上传。<br>
+                • 所有排班周、调休记录、手动调整值均保存在 PocketBase 数据库中，团队成员可共享。
+            </div>
+            <div class="data-buttons">
+                <button id="exportAllDataBtn" class="primary">📦 导出全部数据 (JSON备份)</button>
+                <button id="importDataBtn" class="btn">📂 导入数据并覆盖服务器</button>
+            </div>
+        </div>
+
+        <div class="right-panel">
+            <div class="card">
+                <h3 style="margin:0 0 12px 0;">📊 存假余额 & 手动调整</h3>
+                <div id="staffLeaveBalance"></div>
+                <hr>
+                <div><div style="font-weight:500;">📅 调休 (扣除存假，支持半天)</div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0;">
+                        <select id="leaveStaffSelect" style="border-radius: 20px; padding: 6px;"></select>
+                        <input type="date" id="leaveDateInput" style="border-radius: 20px; border:1px solid #ccc; padding: 6px;">
+                        <select id="leaveDaysSelect" style="border-radius:20px; padding: 6px;"><option value="0.5">0.5天</option><option value="1">1天</option></select>
+                        <button id="addLeaveBtn" class="btn-small primary">扣除</button>
+                    </div>
+                </div>
+                <hr>
+                <div><strong>📋 调休历史记录</strong> <button id="clearLeavesBtn" class="btn-small danger">清空</button></div>
+                <div id="leaveHistoryList" class="history-list"></div>
+            </div>
+            <div class="card">
+                <h3 style="margin:0 0 8px 0;">📆 已保存的排班周</h3>
+                <div id="savedWeeksList" class="history-list"></div>
+                <button id="newWeekTemplateBtn" class="btn-small" style="margin-top: 10px; width:100%">+ 新建空白周（从当前周复制）</button>
+            </div>
+            <div class="card">
+                <h3 style="margin:0 0 8px 0;">💰 节假日加班费记录</h3>
+                <div id="overtimeDisplay" style="font-size:0.8rem; max-height:150px; overflow-y:auto;">暂无加班记录</div>
+            </div>
+            <button id="recalcAllBtn" class="primary" style="width:100%">🔄 强制重算显示</button>
+        </div>
+    </div>
+    <footer>法定节假日（2025-2026）自动识别 | 后端使用 PocketBase，需提前配置集合（见代码注释）</footer>
+</div>
+
+<script>
+    // ======================== PocketBase 配置 ========================
+    // 请将下面的 URL 修改为您的 PocketBase 服务地址（例如 http://127.0.0.1:8090）
+    const PB_URL = "http://127.0.0.1:8090";
+    const pb = new PocketBase(PB_URL);
+    
+    // 集合名称（请先在 PocketBase 中创建这些集合）
+    const COLLECTION_SCHEDULES = "schedules";      // 字段: id, weekStart(string unique), days(json), created, updated
+    const COLLECTION_LEAVE_RECORDS = "leave_records"; // 字段: staffId(number), date(string), daysDeducted(number)
+    const COLLECTION_MANUAL_ADJUST = "manual_adjustments"; // 字段: staffId(number), adjustment(number)
+    const COLLECTION_STAFF = "staff_list";         // 可选，用于存储人员名单（这里前端固定列表，也可以从后端读）
+    
+    // 全局数据
+    let staffList = [
+        { id: 0, name: "张药师" }, { id: 1, name: "李药师" }, { id: 2, name: "王药师" },
+        { id: 3, name: "赵药师" }, { id: 4, name: "陈药师" }, { id: 5, name: "林药师" }
+    ];
+    let weeksData = [];      // 排班周数据
+    let leaveRecords = [];    // 调休记录
+    let manualAdjust = new Array(staffList.length).fill(0);
+    
+    let currentMonday = new Date();
+    function getMonday(date) { let d = new Date(date); const day = d.getDay(); const diff = (day === 0 ? 6 : day - 1); d.setDate(d.getDate() - diff); return new Date(d.setHours(0,0,0,0)); }
+    currentMonday = getMonday(new Date());
+    
+    // 节假日数据 (同前)
+    const holidayRanges = [
+        { name: "元旦", rangeStart: "2025-01-01", rangeEnd: "2025-01-01", onDates: ["2025-01-01"] },
+        { name: "春节", rangeStart: "2025-01-28", rangeEnd: "2025-02-04", onDates: ["2025-01-29","2025-01-30","2025-01-31"] },
+        { name: "清明", rangeStart: "2025-04-04", rangeEnd: "2025-04-06", onDates: ["2025-04-04"] },
+        { name: "劳动节", rangeStart: "2025-05-01", rangeEnd: "2025-05-05", onDates: ["2025-05-01"] },
+        { name: "端午", rangeStart: "2025-05-31", rangeEnd: "2025-06-02", onDates: ["2025-05-31"] },
+        { name: "国庆中秋", rangeStart: "2025-10-01", rangeEnd: "2025-10-08", onDates: ["2025-10-01","2025-10-02","2025-10-03","2025-10-06"] },
+        { name: "元旦2026", rangeStart: "2026-01-01", rangeEnd: "2026-01-01", onDates: ["2026-01-01"] },
+        { name: "春节2026", rangeStart: "2026-02-16", rangeEnd: "2026-02-22", onDates: ["2026-02-17","2026-02-18","2026-02-19"] },
+        { name: "清明2026", rangeStart: "2026-04-04", rangeEnd: "2026-04-06", onDates: ["2026-04-04"] },
+        { name: "劳动节2026", rangeStart: "2026-05-01", rangeEnd: "2026-05-05", onDates: ["2026-05-01"] },
+        { name: "端午2026", rangeStart: "2026-06-19", rangeEnd: "2026-06-21", onDates: ["2026-06-19"] },
+        { name: "中秋2026", rangeStart: "2026-09-25", rangeEnd: "2026-09-27", onDates: ["2026-09-25"] },
+        { name: "国庆2026", rangeStart: "2026-10-01", rangeEnd: "2026-10-07", onDates: ["2026-10-01","2026-10-02","2026-10-03"] }
+    ];
+    function getAutoHolidayType(dateStr) {
+        let inRange = false, isOn = false;
+        for (let range of holidayRanges) {
+            if (dateStr >= range.rangeStart && dateStr <= range.rangeEnd) {
+                inRange = true;
+                if (range.onDates.includes(dateStr)) { isOn = true; break; }
+            }
+        }
+        if (!inRange) return "normal";
+        if (isOn) return "holiday_on";
+        return "holiday_other";
+    }
+    function formatDate(date) { let d=new Date(date); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+    function getWeekDays(monday) { let days=[]; for(let i=0;i<7;i++){ let d=new Date(monday); d.setDate(monday.getDate()+i); days.push(formatDate(d)); } return days; }
+    function getWeekdayName(dateStr) { let d=new Date(dateStr); const weekdays=['周一','周二','周三','周四','周五','周六','周日']; return weekdays[d.getDay()===0?6:d.getDay()-1]; }
+    function getCurrentWeekRecord() { return weeksData.find(w=>w.weekStart===formatDate(currentMonday)); }
+    function createEmptyWeekDays(weekStart, weekDates) { let days=[]; for(let date of weekDates){ let shifts={}; staffList.forEach(s=>{ shifts[s.id]="rest"; }); days.push({date, holidayType:getAutoHolidayType(date), shifts}); } return {weekStart, days}; }
+    
+    // 辅助：从服务器加载所有数据
+    async function loadAllData() {
+        try {
+            document.getElementById("syncStatus").innerHTML = "⏳ 加载中...";
+            // 加载排班周
+            const schedules = await pb.collection(COLLECTION_SCHEDULES).getFullList({ sort: 'weekStart' });
+            weeksData = schedules.map(s => ({ weekStart: s.weekStart, days: s.days }));
+            // 加载调休记录
+            const leaves = await pb.collection(COLLECTION_LEAVE_RECORDS).getFullList();
+            leaveRecords = leaves.map(l => ({ staffId: l.staffId, date: l.date, daysDeducted: l.daysDeducted }));
+            // 加载手动调整值
+            const adjustments = await pb.collection(COLLECTION_MANUAL_ADJUST).getFullList();
+            manualAdjust = new Array(staffList.length).fill(0);
+            adjustments.forEach(a => { if (a.staffId >=0 && a.staffId < staffList.length) manualAdjust[a.staffId] = a.adjustment; });
+            document.getElementById("syncStatus").innerHTML = "✅ 已同步服务器数据";
+            recalcAllAndRender();
+            renderCurrentWeek();
+        } catch (err) {
+            console.error(err);
+            document.getElementById("syncStatus").innerHTML = "❌ 加载失败，请检查后端连接";
+        }
+    }
+    
+    // 保存排班周到服务器 (更新或创建)
+    async function saveScheduleToServer(week) {
+        const existing = weeksData.find(w => w.weekStart === week.weekStart);
+        if (existing) {
+            // 获取该记录的 id
+            const record = (await pb.collection(COLLECTION_SCHEDULES).getList(1, 1, { filter: `weekStart="${week.weekStart}"` })).items[0];
+            if (record) await pb.collection(COLLECTION_SCHEDULES).update(record.id, { days: week.days });
+        } else {
+            await pb.collection(COLLECTION_SCHEDULES).create({ weekStart: week.weekStart, days: week.days });
+        }
+    }
+    
+    // 保存所有数据到服务器 (批量)
+    async function syncAllToServer() {
+        try {
+            document.getElementById("syncStatus").innerHTML = "⏳ 正在保存...";
+            // 保存所有排班周
+            for (let week of weeksData) {
+                await saveScheduleToServer(week);
+            }
+            // 保存调休记录：先清空后重建（简单处理，也可以增量）
+            const leaves = await pb.collection(COLLECTION_LEAVE_RECORDS).getFullList();
+            for (let l of leaves) await pb.collection(COLLECTION_LEAVE_RECORDS).delete(l.id);
+            for (let l of leaveRecords) {
+                await pb.collection(COLLECTION_LEAVE_RECORDS).create({ staffId: l.staffId, date: l.date, daysDeducted: l.daysDeducted });
+            }
+            // 保存手动调整值
+            const adjList = await pb.collection(COLLECTION_MANUAL_ADJUST).getFullList();
+            for (let a of adjList) await pb.collection(COLLECTION_MANUAL_ADJUST).delete(a.id);
+            for (let i=0; i<manualAdjust.length; i++) {
+                if (manualAdjust[i] !== 0) {
+                    await pb.collection(COLLECTION_MANUAL_ADJUST).create({ staffId: i, adjustment: manualAdjust[i] });
+                }
+            }
+            document.getElementById("syncStatus").innerHTML = "✅ 全部数据已保存至服务器";
+        } catch (err) {
+            console.error(err);
+            document.getElementById("syncStatus").innerHTML = "❌ 保存失败";
+        }
+    }
+    
+    // 保存当前周（仅保存当前编辑的周）
+    async function saveCurrentWeekToServer() {
+        const weekDates = getWeekDays(currentMonday);
+        let daysData = [];
+        for (let i=0; i<weekDates.length; i++) {
+            const date = weekDates[i];
+            const holidaySelect = document.querySelector(`.holiday-select[data-date='${date}']`);
+            const holidayType = holidaySelect ? holidaySelect.value : "normal";
+            let shifts = {};
+            for (let staff of staffList) {
+                const selectEl = document.querySelector(`.shift-select[data-date='${date}'][data-staff='${staff.id}']`);
+                shifts[staff.id] = selectEl ? selectEl.value : "rest";
+            }
+            daysData.push({ date, holidayType, shifts });
+        }
+        const weekStart = formatDate(currentMonday);
+        const existingIdx = weeksData.findIndex(w => w.weekStart === weekStart);
+        const newWeek = { weekStart, days: daysData };
+        if (existingIdx !== -1) weeksData[existingIdx] = newWeek;
+        else weeksData.push(newWeek);
+        // 同步到服务器
+        await saveScheduleToServer(newWeek);
+        recalcAllAndRender();
+        renderSavedWeeksList();
+        document.getElementById("syncStatus").innerHTML = "✅ 本周已保存";
+        setTimeout(()=>{ document.getElementById("syncStatus").innerHTML = "已同步"; }, 1500);
+    }
+    
+    // 渲染当前周表格（与之前相同，但确保使用最新数据）
+    function renderCurrentWeek() {
+        const weekDates = getWeekDays(currentMonday);
+        const existingRecord = getCurrentWeekRecord();
+        let daysMap = {};
+        if(existingRecord) existingRecord.days.forEach(d => { daysMap[d.date] = d; });
+        const thead = document.getElementById("tableHeader");
+        let headerRow = '<tr><th>日期 / 星期</th><th>节假类型</th>';
+        staffList.forEach(s => { headerRow += `<th>${s.name}</th>`; });
+        headerRow += '</tr>';
+        thead.innerHTML = headerRow;
+        const tbody = document.getElementById("scheduleTbody");
+        tbody.innerHTML = "";
+        for (let date of weekDates) {
+            let dayData = daysMap[date];
+            if (!dayData) {
+                let shifts = {}; staffList.forEach(s=>{ shifts[s.id]="rest"; });
+                dayData = { date, holidayType: getAutoHolidayType(date), shifts };
+            }
+            if(!dayData.shifts) dayData.shifts = {};
+            staffList.forEach(s => { if(dayData.shifts[s.id]===undefined) dayData.shifts[s.id]="rest"; });
+            const row = document.createElement("tr");
+            const tdDate = document.createElement("td"); tdDate.className = "date-cell";
+            tdDate.innerHTML = `${date}<br><span style="font-size:0.65rem;">${getWeekdayName(date)}</span>`;
+            const tdHoliday = document.createElement("td");
+            const selectHoliday = document.createElement("select");
+            selectHoliday.className = "holiday-select";
+            selectHoliday.setAttribute("data-date", date);
+            selectHoliday.innerHTML = `<option value="normal" ${dayData.holidayType==='normal'?'selected':''}>普通日</option>
+                                        <option value="holiday_on" ${dayData.holidayType==='holiday_on'?'selected':''}>节假日当天</option>
+                                        <option value="holiday_other" ${dayData.holidayType==='holiday_other'?'selected':''}>节假其他天</option>`;
+            tdHoliday.appendChild(selectHoliday);
+            row.appendChild(tdDate); row.appendChild(tdHoliday);
+            for (let staff of staffList) {
+                const tdShift = document.createElement("td");
+                const selectShift = document.createElement("select");
+                selectShift.className = "shift-select";
+                selectShift.setAttribute("data-date", date);
+                selectShift.setAttribute("data-staff", staff.id);
+                selectShift.innerHTML = `<option value="rest" ${dayData.shifts[staff.id]==='rest'?'selected':''}>休</option>
+                                        <option value="am" ${dayData.shifts[staff.id]==='am'?'selected':''}>上午班</option>
+                                        <option value="pm" ${dayData.shifts[staff.id]==='pm'?'selected':''}>下午班</option>
+                                        <option value="full" ${dayData.shifts[staff.id]==='full'?'selected':''}>全天班</option>`;
+                tdShift.appendChild(selectShift);
+                row.appendChild(tdShift);
+            }
+            tbody.appendChild(row);
+        }
+        weekRangeLabel.innerText = `${weekDates[0]} ～ ${weekDates[6]}`;
+    }
+    
+    // 计算存假等（与之前逻辑一致）
+    function computeFullBalance() {
+        const staffCount = staffList.length;
+        let autoEarned = new Array(staffCount).fill(0);
+        let overtimeRecords = [];
+        for (let week of weeksData) {
+            let workDays = new Array(staffCount).fill(0);
+            let extraHolidayOther = new Array(staffCount).fill(0);
+            for (let day of week.days) {
+                const holidayType = day.holidayType;
+                const shifts = day.shifts;
+                for (let sid of Object.keys(shifts)) {
+                    const staffId = parseInt(sid);
+                    const shift = shifts[staffId];
+                    let dayWork = 0;
+                    if (shift === "am" || shift === "pm") dayWork = 0.5;
+                    else if (shift === "full") dayWork = 1;
+                    if (dayWork === 0) continue;
+                    workDays[staffId] += dayWork;
+                    if (holidayType === "holiday_other") extraHolidayOther[staffId] += dayWork;
+                    else if (holidayType === "holiday_on") overtimeRecords.push({ staffId, date: day.date });
+                }
+            }
+            for (let i=0; i<staffCount; i++) {
+                const exceed = Math.max(0, workDays[i] - 5);
+                autoEarned[i] += exceed + extraHolidayOther[i];
+            }
+        }
+        let used = new Array(staffCount).fill(0);
+        for(let leave of leaveRecords) if(leave.staffId>=0 && leave.staffId<staffCount) used[leave.staffId] += (leave.daysDeducted||0);
+        let finalBalance = autoEarned.map((earn,idx) => Math.round((earn - used[idx] + (manualAdjust[idx]||0)) * 10) / 10);
+        let overtimeMap = new Map();
+        for(let ov of overtimeRecords) { let staffName = staffList[ov.staffId]?.name||"未知"; overtimeMap.set(`${staffName}-${ov.date}`, { staffName, date: ov.date }); }
+        return { balances: finalBalance, overtimeList: Array.from(overtimeMap.values()), autoEarned, used, manualAdjust };
+    }
+    
+    function renderBalancePanel() {
+        const { balances, autoEarned, used, manualAdjust: currAdj } = computeFullBalance();
+        const container = document.getElementById("staffLeaveBalance");
+        container.innerHTML = staffList.map((s, idx) => `
+            <div style="margin:10px 0; border-bottom:1px solid #eef2fa; padding-bottom:8px;">
+                <div style="display:flex; justify-content:space-between;"><strong>${s.name}</strong><span style="background:#d9eafb; padding:2px 12px; border-radius:20px;">存假 ${balances[idx].toFixed(1)}</span></div>
+                <div style="font-size:0.7rem; display:flex; gap:10px; flex-wrap:wrap;">
+                    <span>📈 自动:${autoEarned[idx].toFixed(1)}</span><span>📉 调休:${used[idx].toFixed(1)}</span>
+                    <div class="manual-adjust"><span>✏️ 手动:</span><input type="number" id="manualAdj_${idx}" value="${currAdj[idx]}" step="0.5"><button class="btn-small" data-idx="${idx}" onclick="updateManualAdjust(${idx})">设置</button></div>
+                </div>
+            </div>`).join('');
+    }
+    window.updateManualAdjust = async function(idx) {
+        let val = parseFloat(document.getElementById(`manualAdj_${idx}`).value); if(isNaN(val)) val=0;
+        manualAdjust[idx] = Math.round(val*10)/10;
+        recalcAllAndRender();
+        await syncAllToServer(); // 同步手动调整
+    };
+    function renderLeaveHistory() {
+        const container = document.getElementById("leaveHistoryList");
+        if(leaveRecords.length===0) { container.innerHTML = "<div style='color:gray;'>暂无调休记录</div>"; return; }
+        container.innerHTML = leaveRecords.map((l,idx) => `<div class="history-item"><span>${staffList[l.staffId]?.name} 调休 ${l.date} ( -${l.daysDeducted}天 )</span><button class="btn-small" onclick="removeLeaveRecord(${idx})">撤销</button></div>`).join('');
+    }
+    window.removeLeaveRecord = async function(idx) {
+        leaveRecords.splice(idx,1);
+        recalcAllAndRender();
+        await syncAllToServer();
+    };
+    function renderLeaveSelect() { const select=document.getElementById("leaveStaffSelect"); select.innerHTML=staffList.map(s=>`<option value="${s.id}">${s.name}</option>`).join(''); if(!leaveDateInput.value) leaveDateInput.value=formatDate(new Date()); }
+    function renderStaffEditNames() {
+        const container = document.getElementById("staffNameEditArea");
+        container.innerHTML = staffList.map((s,idx)=>`<div class="staff-badge"><span>👩‍⚕️</span><input type="text" value="${s.name}" data-idx="${idx}" class="staff-name-input" style="width:100px;"></div>`).join('');
+        document.querySelectorAll('.staff-name-input').forEach(inp=>{ inp.addEventListener('change',async(e)=>{ const idx=parseInt(inp.getAttribute('data-idx')); if(!isNaN(idx)&&staffList[idx]){ staffList[idx].name=inp.value; recalcAllAndRender(); renderCurrentWeek(); await syncAllToServer(); } }); });
+    }
+    function renderSavedWeeksList() {
+        const container = document.getElementById("savedWeeksList");
+        if(weeksData.length===0) { container.innerHTML="<div>暂无保存的排班周</div>"; return; }
+        const sorted = [...weeksData].sort((a,b)=>a.weekStart.localeCompare(b.weekStart));
+        container.innerHTML = sorted.map(week => `<div class="history-item"><span>📅 起始: ${week.weekStart}</span><button class="btn-small" onclick="loadWeekByStart('${week.weekStart}')">加载</button><button class="btn-small danger" onclick="deleteWeekByStart('${week.weekStart}')">删除</button></div>`).join('');
+    }
+    window.loadWeekByStart = function(startStr) { const dateObj=new Date(startStr); if(!isNaN(dateObj)){ currentMonday=getMonday(dateObj); renderCurrentWeek(); } };
+    window.deleteWeekByStart = async function(startStr) {
+        weeksData = weeksData.filter(w=>w.weekStart!==startStr);
+        const record = (await pb.collection(COLLECTION_SCHEDULES).getList(1,1,{filter:`weekStart="${startStr}"`})).items[0];
+        if(record) await pb.collection(COLLECTION_SCHEDULES).delete(record.id);
+        recalcAllAndRender(); renderCurrentWeek();
+        document.getElementById("syncStatus").innerHTML = "已删除周";
+    };
+    function createNewWeekFromCurrent() {
+        const weekDates = getWeekDays(currentMonday);
+        const newStart = formatDate(currentMonday);
+        if(weeksData.some(w=>w.weekStart===newStart)) { alert("当前周已存在"); return; }
+        let newWeek = createEmptyWeekDays(newStart, weekDates);
+        weeksData.push(newWeek);
+        recalcAllAndRender(); renderCurrentWeek();
+        saveScheduleToServer(newWeek);
+        alert(`已创建空白周 ${newStart}`);
+    }
+    async function addLeaveRecord() {
+        const staffId = parseInt(leaveStaffSelect.value);
+        const date = leaveDateInput.value;
+        const days = parseFloat(leaveDaysSelect.value);
+        if(!date) { alert("请选择日期"); return; }
+        const { balances } = computeFullBalance();
+        if(balances[staffId] < days) { alert(`${staffList[staffId].name} 存假不足`); return; }
+        leaveRecords.push({ staffId, date, daysDeducted: days });
+        recalcAllAndRender();
+        await syncAllToServer();
+    }
+    function clearLeaves() { if(confirm("清空调休记录？")){ leaveRecords=[]; recalcAllAndRender(); syncAllToServer(); } }
+    function recalcAllAndRender() { renderBalancePanel(); renderLeaveHistory(); const {overtimeList}=computeFullBalance(); overtimeDisplay.innerHTML=overtimeList.length?overtimeList.map(ov=>`<div>📅 ${ov.date} ${ov.staffName} 加班费</div>`).join(''):"暂无节假日当天加班记录"; renderSavedWeeksList(); renderStaffEditNames(); renderLeaveSelect(); }
+    
+    function exportCurrentWeekCSV() { /* 同前 */ const weekDates=getWeekDays(currentMonday), record=getCurrentWeekRecord(); let rows=[["日期","星期","节假类型",...staffList.map(s=>s.name)]]; for(let date of weekDates){ let dayInfo=record?.days.find(d=>d.date===date); let holidayType=dayInfo?dayInfo.holidayType:getAutoHolidayType(date); let holidayText=holidayType==="normal"?"普通":(holidayType==="holiday_on"?"节日当天":"节假其他"); let row=[date,getWeekdayName(date),holidayText]; for(let staff of staffList){ let shift=dayInfo?.shifts?.[staff.id]||"rest"; let shiftText={rest:"休",am:"上午",pm:"下午",full:"全天"}[shift]; row.push(shiftText); } rows.push(row); } let csvContent=rows.map(r=>r.map(c=>`"${c}"`).join(",")).join("\n"); const blob=new Blob(["\uFEFF"+csvContent],{type:"text/csv;charset=utf-8;"}); const link=document.createElement("a"); link.href=URL.createObjectURL(blob); link.download=`排班表_${formatDate(currentMonday)}.csv`; link.click(); URL.revokeObjectURL(link.href); }
+    function printView() { const weekDates=getWeekDays(currentMonday), record=getCurrentWeekRecord(); let html=`<html><head><title>排班表</title><style>body{font-family:system-ui;margin:30px;} table{border-collapse:collapse;width:100%} th,td{border:1px solid #aaa;padding:8px;text-align:center}</style></head><body><h2>株洲妇幼中药房排班表</h2><p>周期：${weekDates[0]} ~ ${weekDates[6]}</p><table><tr><th>日期/星期</th><th>节假类型</th>${staffList.map(s=>`<th>${s.name}</th>`).join('')}</tr>`; for(let date of weekDates){ let dayInfo=record?.days.find(d=>d.date===date); let holidayType=dayInfo?dayInfo.holidayType:getAutoHolidayType(date); let holidayText=holidayType==="normal"?"普通":(holidayType==="holiday_on"?"节日当天":"节假其他"); html+=`<tr><td>${date}<br>${getWeekdayName(date)}</td><td>${holidayText}</td>`; for(let staff of staffList){ let shift=dayInfo?.shifts?.[staff.id]||"rest"; let txt={rest:"休",am:"上午",pm:"下午",full:"全天"}[shift]; html+=`<td>${txt}</td>`; } html+=`</tr>`; } html+=`</table></body></html>`; const win=window.open(); win.document.write(html); win.document.close(); win.print(); }
+    
+    async function exportAllData() { const data={staffList, weeksData, leaveRecords, manualAdjust, exportTime:new Date().toISOString()}; const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}); const link=document.createElement("a"); link.href=URL.createObjectURL(blob); link.download=`备份_${formatDate(new Date())}.json`; link.click(); }
+    function importDataFromFile(file) { const reader=new FileReader(); reader.onload=async(e)=>{ try{ const data=JSON.parse(e.target.result); if(data.staffList) staffList=data.staffList; if(data.weeksData) weeksData=data.weeksData; if(data.leaveRecords) leaveRecords=data.leaveRecords; if(data.manualAdjust) manualAdjust=data.manualAdjust; if(manualAdjust.length!==staffList.length) manualAdjust=new Array(staffList.length).fill(0); recalcAllAndRender(); renderCurrentWeek(); await syncAllToServer(); alert("导入成功，已同步到服务器"); } catch(err){ alert("文件格式错误"); } }; reader.readAsText(file); }
+    function triggerImport() { const input=document.createElement("input"); input.type="file"; input.accept="application/json"; input.onchange=(e)=>{ if(e.target.files.length) importDataFromFile(e.target.files[0]); }; input.click(); }
+    
+    // 事件绑定
+    document.getElementById("prevWeekBtn").addEventListener("click",()=>{ let newMonday=new Date(currentMonday); newMonday.setDate(currentMonday.getDate()-7); currentMonday=newMonday; renderCurrentWeek(); });
+    document.getElementById("nextWeekBtn").addEventListener("click",()=>{ let newMonday=new Date(currentMonday); newMonday.setDate(currentMonday.getDate()+7); currentMonday=newMonday; renderCurrentWeek(); });
+    document.getElementById("saveWeekBtn").addEventListener("click",saveCurrentWeekToServer);
+    document.getElementById("syncAllBtn").addEventListener("click",syncAllToServer);
+    document.getElementById("addLeaveBtn").addEventListener("click",addLeaveRecord);
+    document.getElementById("clearLeavesBtn").addEventListener("click",clearLeaves);
+    document.getElementById("newWeekTemplateBtn").addEventListener("click",createNewWeekFromCurrent);
+    document.getElementById("recalcAllBtn").addEventListener("click",()=>{ recalcAllAndRender(); });
+    document.getElementById("exportCSVBtn").addEventListener("click",exportCurrentWeekCSV);
+    document.getElementById("printViewBtn").addEventListener("click",printView);
+    document.getElementById("exportAllDataBtn").addEventListener("click",exportAllData);
+    document.getElementById("importDataBtn").addEventListener("click",triggerImport);
+    
+    // 初始化：从服务器加载数据
+    loadAllData();
+</script>
+</body>
+</html>
